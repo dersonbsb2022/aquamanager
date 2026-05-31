@@ -31,10 +31,9 @@ export async function createAquariumShare(
   body: CreateBody,
 ) {
   const { aquarium } = await requireAquariumOwner(prisma, ownerUserId, aquariumId, { activeOnly: false });
-  const email = body.email.trim().toLowerCase();
 
-  const invited = await prisma.user.findUnique({ where: { email } });
-  if (!invited) throw notFound('Usuário não encontrado com este e-mail');
+  const invited = await prisma.user.findUnique({ where: { id: body.userId } });
+  if (!invited) throw notFound('Usuário não encontrado');
   if (invited.id === ownerUserId) throw badRequest('Você já é o dono deste aquário');
   if (invited.id === aquarium.userId) throw badRequest('Este usuário já é o dono do aquário');
 

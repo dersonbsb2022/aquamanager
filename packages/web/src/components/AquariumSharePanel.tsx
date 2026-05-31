@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../services/api.js';
-import type { AccessToken, AquariumShare, AquariumShareRole } from '../types/api.js';
+import type { AccessToken, ActorUser, AquariumShare, AquariumShareRole } from '../types/api.js';
 import { shareRoleLabel } from '../lib/aquariumAccess.js';
 import { DeleteIconButton } from './row-actions.js';
 import { Badge } from './ui/badge.js';
@@ -18,8 +18,15 @@ type AquariumSharePanelProps = {
 
 export function AquariumSharePanel({ aquariumId, token }: AquariumSharePanelProps) {
   const qc = useQueryClient();
-  const [email, setEmail] = useState('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedUser, setSelectedUser] = useState<ActorUser | null>(null);
   const [role, setRole] = useState<AquariumShareRole>('VIEW');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
   const sharesQ = useQuery({
     queryKey: ['aquarium', aquariumId, 'shares'],
@@ -27,15 +34,36 @@ export function AquariumSharePanel({ aquariumId, token }: AquariumSharePanelProp
     enabled: Boolean(token && aquariumId),
   });
 
+  const sharedUserIds = useMemo(
+    () => new Set((sharesQ.data?.items ?? []).map((s) => s.userId)),
+    [sharesQ.data?.items],
+  );
+
+  const usersQ = useQuery({
+    queryKey: ['users', 'search', debouncedSearch],
+    queryFn: () =>
+      apiFetch<{ items: ActorUser[] }>(
+        `/users/search?q=${encodeURIComponent(debouncedSearch)}&limit=10`,
+        { token },
+      ),
+    enabled: Boolean(token && debouncedSearch.length >= 2),
+  });
+
+  const searchResults = useMemo(() => {
+    return (usersQ.data?.items ?? []).filter((u) => !sharedUserIds.has(u.id));
+  }, [usersQ.data?.items, sharedUserIds]);
+
   const createM = useMutation({
-    mutationFn: () =>
+    mutationFn: (userId: string) =>
       apiFetch<AquariumShare>(`/aquariums/${aquariumId}/shares`, {
         method: 'POST',
         token,
-        body: JSON.stringify({ email: email.trim(), role }),
+        body: JSON.stringify({ userId, role }),
       }),
     onSuccess: async () => {
-      setEmail('');
+      setSearch('');
+      setDebouncedSearch('');
+      setSelectedUser(null);
       await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'shares'] });
       await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'activity'] });
     },
@@ -56,8 +84,8 @@ export function AquariumSharePanel({ aquariumId, token }: AquariumSharePanelProp
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email.trim()) return;
-    createM.mutate();
+    if (!selectedUser) return;
+    createM.mutate(selectedUser.id);
   }
 
   const shares = sharesQ.data?.items ?? [];
@@ -69,55 +97,100 @@ export function AquariumSharePanel({ aquariumId, token }: AquariumSharePanelProp
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="text-sm text-muted-foreground">
-          Convide outro usuário do sistema pelo e-mail de cadastro. Escolha se a pessoa só visualiza ou também pode
-          registrar testes, animais e demais dados.
+          Busque um usuário já cadastrado no sistema e escolha se ele só visualiza ou também pode registrar testes,
+          animais e demais dados.
         </p>
 
-        <form className="grid gap-4 rounded-lg border border-border bg-muted/40 p-4 sm:grid-cols-[1fr_auto_auto]" onSubmit={onSubmit}>
-          <div className="space-y-2 sm:col-span-1">
-            <Label htmlFor="shareEmail">E-mail do usuário</Label>
+        <form className="space-y-4 rounded-lg border border-border bg-muted/40 p-4" onSubmit={onSubmit}>
+          <div className="space-y-2">
+            <Label htmlFor="shareUserSearch">Buscar usuário</Label>
             <Input
-              id="shareEmail"
-              type="email"
-              placeholder="usuario@exemplo.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
+              id="shareUserSearch"
+              type="search"
+              placeholder="Nome ou e-mail (mín. 2 caracteres)"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSelectedUser(null);
+              }}
               disabled={createM.isPending}
+              autoComplete="off"
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="shareRole">Permissão</Label>
-            <select
-              id="shareRole"
-              className="h-9 w-full min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm text-foreground disabled:opacity-50"
-              value={role}
-              onChange={(e) => setRole(e.target.value as AquariumShareRole)}
-              disabled={createM.isPending}
-            >
-              <option value="VIEW">Somente visualizar</option>
-              <option value="EDIT">Pode editar</option>
-            </select>
-          </div>
-          <div className="flex items-end">
-            <Button type="submit" disabled={createM.isPending}>
-              {createM.isPending ? 'Convidando…' : 'Convidar'}
+
+          {debouncedSearch.length >= 2 && !selectedUser ? (
+            <div className="max-h-48 overflow-y-auto rounded-md border border-border bg-card">
+              {usersQ.isLoading ? (
+                <p className="p-3 text-sm text-muted-foreground">Buscando…</p>
+              ) : searchResults.length === 0 ? (
+                <p className="p-3 text-sm text-muted-foreground">Nenhum usuário encontrado.</p>
+              ) : (
+                <ul>
+                  {searchResults.map((u) => (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        className="flex w-full flex-col items-start gap-0.5 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-accent"
+                        onClick={() => {
+                          setSelectedUser(u);
+                          setSearch(u.name);
+                        }}
+                      >
+                        <span className="text-sm font-medium text-foreground">{u.name}</span>
+                        <span className="text-xs text-muted-foreground">{u.email}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+
+          {selectedUser ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
+              <div>
+                <p className="text-sm font-medium text-foreground">{selectedUser.name}</p>
+                <p className="text-xs text-muted-foreground">{selectedUser.email}</p>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedUser(null)}>
+                Trocar
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="shareRole">Permissão</Label>
+              <select
+                id="shareRole"
+                className="h-9 min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm text-foreground disabled:opacity-50"
+                value={role}
+                onChange={(e) => setRole(e.target.value as AquariumShareRole)}
+                disabled={createM.isPending}
+              >
+                <option value="VIEW">Somente visualizar</option>
+                <option value="EDIT">Pode editar</option>
+              </select>
+            </div>
+            <Button type="submit" disabled={createM.isPending || !selectedUser}>
+              {createM.isPending ? 'Compartilhando…' : 'Compartilhar'}
             </Button>
           </div>
-          {createM.isError ? <p className="text-sm text-red-600 sm:col-span-3">{(createM.error as Error).message}</p> : null}
+
+          {createM.isError ? <p className="text-sm text-red-600">{(createM.error as Error).message}</p> : null}
         </form>
 
-        {sharesQ.isLoading ? <p className="text-sm text-muted-foreground">Carregando convites…</p> : null}
+        {sharesQ.isLoading ? <p className="text-sm text-muted-foreground">Carregando compartilhamentos…</p> : null}
 
         {shares.length === 0 && !sharesQ.isLoading ? (
-          <p className="text-sm text-muted-foreground">Nenhum usuário convidado ainda.</p>
+          <p className="text-sm text-muted-foreground">Nenhum usuário com acesso compartilhado ainda.</p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Usuário</TableHead>
                 <TableHead>Permissão</TableHead>
-                <TableHead>Convidado em</TableHead>
+                <TableHead>Desde</TableHead>
                 <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>

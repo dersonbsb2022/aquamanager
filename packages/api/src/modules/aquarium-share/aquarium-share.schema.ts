@@ -2,7 +2,7 @@ import { AquariumShareRole } from '@prisma/client';
 import { z } from 'zod';
 
 export const createAquariumShareBodySchema = z.object({
-  email: z.string().email(),
+  userId: z.string().uuid(),
   role: z.nativeEnum(AquariumShareRole),
 });
 

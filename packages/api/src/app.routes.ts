@@ -88,8 +88,8 @@ import {
   listAquariumShares,
   updateAquariumShare,
 } from './modules/aquarium-share/aquarium-share.service.js';
-import { updateProfileBodySchema } from './modules/user/user.schema.js';
-import { getProfile, updateProfile } from './modules/user/user.service.js';
+import { updateProfileBodySchema, searchUsersQuerySchema } from './modules/user/user.schema.js';
+import { getProfile, searchUsers, updateProfile } from './modules/user/user.service.js';
 import {
   deleteAnimalPhoto,
   deleteAquariumPhoto,
@@ -139,6 +139,13 @@ async function authedRoutesPlugin(instance: FastifyInstance): Promise<void> {
       const userId = req.userId!;
       const profile = await updateProfile(instance.prisma, userId, body);
       return sendOk(reply, profile);
+    });
+
+    instance.get('/users/search', async (req, reply) => {
+      const query = searchUsersQuerySchema.parse(req.query);
+      const userId = req.userId!;
+      const result = await searchUsers(instance.prisma, userId, query);
+      return sendOk(reply, result);
     });
 
     instance.post('/users', async (req, reply) => {
