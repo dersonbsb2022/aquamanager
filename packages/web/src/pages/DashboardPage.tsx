@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth.js';
 import { apiFetch } from '../services/api.js';
 import type { AquariumListItem, Paginated } from '../types/api.js';
+import { AquariumEditDialog } from '../components/AquariumEditDialog.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
+import { RowIconButton } from '../components/row-actions.js';
 import { Badge } from '../components/ui/badge.js';
 import { Button } from '../components/ui/button.js';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.js';
@@ -33,6 +35,7 @@ function summaryBadge(
 
 export function DashboardPage() {
   const { token } = useAuth();
+  const [editingAquarium, setEditingAquarium] = useState<AquariumListItem | null>(null);
   const q = useQuery({
     queryKey: ['aquariums', { page: 1 }],
     queryFn: () =>
@@ -64,17 +67,24 @@ export function DashboardPage() {
           const s = a.waterStatus ?? a.lastWaterTest?.summary ?? 'unknown';
           const b = summaryBadge(s, a.lastWaterTest?.outOfRangeCount);
           return (
-            <Link key={a.id} to={`/aquariums/${a.id}`} className="block">
-              <Card className="h-full hover:border-primary/40 hover:shadow-md transition-shadow cursor-pointer">
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between gap-3">
-                    <span className="flex min-w-0 flex-1 items-center gap-3">
-                      <AquariumPhoto src={a.photoUrl} name={a.name} variant="card" />
-                      <span className="truncate">{a.name}</span>
-                    </span>
+            <Card key={a.id} className="h-full hover:border-primary/40 hover:shadow-md transition-shadow">
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between gap-2">
+                  <Link to={`/aquariums/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <AquariumPhoto src={a.photoUrl} name={a.name} variant="card" />
+                    <span className="truncate">{a.name}</span>
+                  </Link>
+                  <div className="flex shrink-0 items-center gap-1">
                     {!a.isActive ? <Badge variant="warning">Inativo</Badge> : null}
-                  </CardTitle>
-                </CardHeader>
+                    <RowIconButton
+                      title="Editar aquário"
+                      disabled={!a.isActive}
+                      onClick={() => setEditingAquarium(a)}
+                    />
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <Link to={`/aquariums/${a.id}`} className="block cursor-pointer">
                 <CardContent className="space-y-3 text-sm text-muted-foreground">
                   <p>
                     {a.volumeLiters} L · {waterLabel(a.waterType)}
@@ -97,11 +107,18 @@ export function DashboardPage() {
                     </>
                   ) : null}
                 </CardContent>
-              </Card>
-            </Link>
+              </Link>
+            </Card>
           );
         })}
       </div>
+
+      <AquariumEditDialog
+        open={editingAquarium != null}
+        aquarium={editingAquarium}
+        token={token}
+        onClose={() => setEditingAquarium(null)}
+      />
     </div>
   );
 }
