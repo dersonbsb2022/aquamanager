@@ -6,6 +6,8 @@ import { useAuth } from '../hooks/useAuth.js';
 import { apiFetch, apiUpload } from '../services/api.js';
 import type {
   Animal,
+  ActorUser,
+  AquariumAccessRole,
   AquariumListItem,
   Dosing,
   Equipment,
@@ -24,7 +26,11 @@ import { AnimalEditDialog } from '../components/AnimalEditDialog.js';
 import { AnimalViewDialog } from '../components/AnimalViewDialog.js';
 import { EquipmentFormDialog } from '../components/EquipmentFormDialog.js';
 import { equipmentTypeLabel } from '../lib/equipmentTypes.js';
+import { canEditAquarium, accessRoleLabel, isAquariumOwner } from '../lib/aquariumAccess.js';
 import { Archive, DeleteIconButton, RowActions, RowIconButton } from '../components/row-actions.js';
+import { AquariumActivityPanel } from '../components/AquariumActivityPanel.js';
+import { AquariumSharePanel } from '../components/AquariumSharePanel.js';
+import { ActorLabel } from '../components/ActorLabel.js';
 import { AquariumInfoPanel } from '../components/AquariumInfoPanel.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
 import { EntityThumbnail } from '../components/EntityThumbnail.js';
@@ -63,6 +69,9 @@ type AquariumDetailApi = Omit<AquariumListItem, 'lastWaterTest' | 'waterStatus'>
   lastWaterTest: WaterTest | null;
   waterStatus: WaterStatusSnapshot;
   parameterAlerts: ParameterAlert[];
+  accessRole: AquariumAccessRole;
+  isOwner: boolean;
+  owner: ActorUser;
 };
 
 function waterLabel(w: WaterType | string) {
@@ -209,6 +218,9 @@ export function AquariumDetailPage() {
   }, [detailQ.data]);
 
   const aq = detailQ.data;
+  const accessRole = aq?.accessRole ?? 'OWNER';
+  const canEdit = canEditAquarium(accessRole);
+  const isOwner = aq?.isOwner ?? isAquariumOwner(accessRole);
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
@@ -218,11 +230,15 @@ export function AquariumDetailPage() {
             {aq ? <AquariumPhoto src={aq.photoUrl} name={aq.name} variant="inline" /> : null}
             <h2 className="min-w-0 truncate text-xl font-semibold sm:text-2xl">{aq?.name ?? 'Aquário'}</h2>
             {!aq?.isActive ? <Badge variant="warning">Inativo</Badge> : null}
+            {aq && !isOwner ? (
+              <Badge variant={accessRole === 'VIEW' ? 'default' : 'warning'}>{accessRoleLabel(accessRole)}</Badge>
+            ) : null}
           </div>
           {aq ? (
             <p className="text-sm text-muted-foreground">
               {aq.volumeLiters} L · {waterLabel(aq.waterType)} · fauna viva:{' '}
               {aq.aliveQuantity ?? '—'} indivíduos (soma)
+              {!isOwner ? ` · Dono: ${aq.owner.name}` : ''}
             </p>
           ) : null}
           <Link className="text-sm text-primary hover:underline" to="/">
@@ -230,10 +246,12 @@ export function AquariumDetailPage() {
           </Link>
         </div>
         <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+          {canEdit && aq?.isActive ? (
           <Link to={`/aquariums/${id}/water-tests/new`} className="w-full sm:w-auto">
             <Button className="w-full sm:w-auto">Novo teste de água</Button>
           </Link>
-          {aq?.isActive ? (
+          ) : null}
+          {isOwner && aq?.isActive ? (
             <DeleteIconButton
               icon={Archive}
               title="Arquivar aquário"
@@ -256,11 +274,13 @@ export function AquariumDetailPage() {
           <TabsTrigger value="changes">TPAs</TabsTrigger>
           <TabsTrigger value="equip">Equipamentos</TabsTrigger>
           <TabsTrigger value="dosing">Dosagens</TabsTrigger>
+          <TabsTrigger value="activity">Histórico</TabsTrigger>
+          {isOwner ? <TabsTrigger value="sharing">Compartilhar</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="overview">
           <div className="grid min-w-0 max-w-full gap-4 md:grid-cols-2">
-            {aq ? <AquariumInfoPanel aquarium={aq} token={token} /> : null}
+            {aq ? <AquariumInfoPanel aquarium={aq} token={token} canEdit={canEdit} /> : null}
 
             <Card>
               <CardHeader>
@@ -333,11 +353,13 @@ export function AquariumDetailPage() {
                   <div className="flex flex-row items-start justify-between gap-3">
                     <h3 className="font-medium">Último teste</h3>
                     {detailQ.data?.lastWaterTest ? (
+                      canEdit ? (
                       <WaterTestDeleteButton
                         test={detailQ.data.lastWaterTest}
                         aquariumId={id}
                         token={token}
                       />
+                      ) : null
                     ) : null}
                   </div>
                   {detailQ.data?.lastWaterTest ? (
@@ -345,6 +367,7 @@ export function AquariumDetailPage() {
                       <p className="text-muted-foreground">
                         {new Date(detailQ.data.lastWaterTest.testedAt).toLocaleString('pt-BR')}
                       </p>
+                      <ActorLabel user={detailQ.data.lastWaterTest.createdBy} />
                       <ul className="space-y-2">
                         {summary.map((r) => (
                           <li key={r.id} className="flex items-center justify-between gap-4">
@@ -381,7 +404,7 @@ export function AquariumDetailPage() {
               <CardTitle>Fauna registrada</CardTitle>
             </CardHeader>
             <CardContent>
-              <AnimalQuickForm aquariumId={id} token={token} />
+              {canEdit ? <AnimalQuickForm aquariumId={id} token={token} /> : null}
               {animalsQ.isLoading ? <p className="text-sm text-muted-foreground mb-4">Carregando…</p> : null}
               <Table>
                 <TableHeader>
@@ -412,7 +435,7 @@ export function AquariumDetailPage() {
                         <Badge variant={a.status === 'ALIVE' ? 'success' : 'default'}>{a.status}</Badge>
                       </TableCell>
                       <TableCell className="align-top">
-                        <AnimalRowActions animal={a} aquariumId={id} token={token} />
+                        <AnimalRowActions animal={a} aquariumId={id} token={token} canEdit={canEdit} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -525,6 +548,7 @@ export function AquariumDetailPage() {
                   token={token}
                   selectedTestId={selectedTestId}
                   onSelectTest={setSelectedTestId}
+                  canEdit={canEdit}
                 />
               </div>
             </CardContent>
@@ -537,7 +561,7 @@ export function AquariumDetailPage() {
               <CardTitle>Trocas parciais (TPAs)</CardTitle>
             </CardHeader>
             <CardContent>
-              <TpaQuickForm aquariumId={id} aquariumVolumeLiters={aq?.volumeLiters} token={token} />
+              {canEdit ? <TpaQuickForm aquariumId={id} aquariumVolumeLiters={aq?.volumeLiters} token={token} /> : null}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -564,6 +588,7 @@ export function AquariumDetailPage() {
                       </TableCell>
                       <TableCell>{c.usedDechlorinator ? 'Sim' : 'Não'}</TableCell>
                       <TableCell className="text-right">
+                        {canEdit ? (
                         <RowActions>
                           <DeleteIconButton
                             confirmMessage={`Excluir a TPA de ${new Date(c.changedAt).toLocaleString('pt-BR')}?\n\nEsta ação não pode ser desfeita.`}
@@ -571,6 +596,7 @@ export function AquariumDetailPage() {
                             onSuccess={() => qc.invalidateQueries({ queryKey: ['aquarium', id, 'changes'] })}
                           />
                         </RowActions>
+                        ) : null}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -586,7 +612,7 @@ export function AquariumDetailPage() {
               <CardTitle>Equipamentos e manutenção</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              <EquipmentSection aquariumId={id} items={equipQ.data?.items ?? []} token={token} />
+              <EquipmentSection aquariumId={id} items={equipQ.data?.items ?? []} token={token} canEdit={canEdit} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -597,7 +623,7 @@ export function AquariumDetailPage() {
               <CardTitle>Dosagens</CardTitle>
             </CardHeader>
             <CardContent>
-              <DosingQuickForm aquariumId={id} token={token} />
+              {canEdit ? <DosingQuickForm aquariumId={id} token={token} /> : null}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -616,6 +642,7 @@ export function AquariumDetailPage() {
                       <TableCell>{d.amountMl}</TableCell>
                       <TableCell>{d.purpose ?? '—'}</TableCell>
                       <TableCell className="text-right">
+                        {canEdit ? (
                         <RowActions>
                           <DeleteIconButton
                             confirmMessage={`Excluir dosagem de ${d.productName} (${new Date(d.dosedAt).toLocaleString('pt-BR')})?\n\nEsta ação não pode ser desfeita.`}
@@ -623,6 +650,7 @@ export function AquariumDetailPage() {
                             onSuccess={() => qc.invalidateQueries({ queryKey: ['aquarium', id, 'dosings'] })}
                           />
                         </RowActions>
+                        ) : null}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -631,6 +659,16 @@ export function AquariumDetailPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="activity">
+          <AquariumActivityPanel aquariumId={id} token={token} />
+        </TabsContent>
+
+        {isOwner ? (
+          <TabsContent value="sharing">
+            <AquariumSharePanel aquariumId={id} token={token} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );
@@ -642,12 +680,14 @@ function WaterTestsTable({
   token,
   selectedTestId,
   onSelectTest,
+  canEdit,
 }: {
   aquariumId: string;
   tests: WaterTest[];
   token: AccessToken | null;
   selectedTestId: string | null;
   onSelectTest: (id: string) => void;
+  canEdit: boolean;
 }) {
   if (tests.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhum teste registrado ainda.</p>;
@@ -658,8 +698,9 @@ function WaterTestsTable({
       <TableHeader>
         <TableRow>
           <TableHead>Quando</TableHead>
+          <TableHead>Registrado por</TableHead>
           <TableHead>Resultados</TableHead>
-          <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead>
+          {canEdit ? <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -675,6 +716,7 @@ function WaterTestsTable({
                 {selected ? <span className="mr-2 text-primary">●</span> : null}
                 {new Date(t.testedAt).toLocaleString('pt-BR')}
               </TableCell>
+              <TableCell className="text-muted-foreground">{t.createdBy?.name ?? '—'}</TableCell>
               <TableCell className="text-muted-foreground">
                 {t.results.slice(0, 8).map((r) => (
                   <span key={r.id} className="mr-3 inline-block">
@@ -682,11 +724,13 @@ function WaterTestsTable({
                   </span>
                 ))}
               </TableCell>
+              {canEdit ? (
               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <RowActions>
                   <WaterTestDeleteButton test={t} aquariumId={aquariumId} token={token} />
                 </RowActions>
               </TableCell>
+              ) : null}
             </TableRow>
           );
         })}
@@ -699,10 +743,12 @@ function AnimalRowActions({
   animal,
   aquariumId,
   token,
+  canEdit,
 }: {
   animal: Animal;
   aquariumId: string;
   token: AccessToken | null;
+  canEdit: boolean;
 }) {
   const qc = useQueryClient();
   const [viewOpen, setViewOpen] = useState(false);
@@ -712,16 +758,20 @@ function AnimalRowActions({
     <>
       <RowActions>
         <RowIconButton variant="neutral" icon={Eye} title="Visualizar animal" onClick={() => setViewOpen(true)} />
-        <RowIconButton title="Editar animal" onClick={() => setEditOpen(true)} />
-        <DeleteIconButton
-          title="Excluir animal"
-          confirmMessage={`Excluir ${animal.commonName} do registro?\n\nEsta ação não pode ser desfeita.`}
-          deleteFn={() => apiFetch<void>(`/animals/${animal.id}`, { method: 'DELETE', token })}
-          onSuccess={async () => {
-            await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId] });
-            await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'animals'] });
-          }}
-        />
+        {canEdit ? (
+          <>
+            <RowIconButton title="Editar animal" onClick={() => setEditOpen(true)} />
+            <DeleteIconButton
+              title="Excluir animal"
+              confirmMessage={`Excluir ${animal.commonName} do registro?\n\nEsta ação não pode ser desfeita.`}
+              deleteFn={() => apiFetch<void>(`/animals/${animal.id}`, { method: 'DELETE', token })}
+              onSuccess={async () => {
+                await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId] });
+                await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'animals'] });
+              }}
+            />
+          </>
+        ) : null}
       </RowActions>
       <AnimalViewDialog
         animal={animal}
@@ -1010,10 +1060,12 @@ function EquipmentSection({
   aquariumId,
   items,
   token,
+  canEdit,
 }: {
   aquariumId: string;
   items: Equipment[];
   token: AccessToken | null;
+  canEdit: boolean;
 }) {
   const qc = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -1031,11 +1083,13 @@ function EquipmentSection({
 
   return (
     <>
+      {canEdit ? (
       <div className="mb-6">
         <Button type="button" size="sm" onClick={openCreate}>
           Adicionar equipamento
         </Button>
       </div>
+      ) : null}
 
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum equipamento cadastrado ainda.</p>
@@ -1046,7 +1100,7 @@ function EquipmentSection({
               <TableHead>Tipo</TableHead>
               <TableHead>Marca / modelo</TableHead>
               <TableHead>Próxima manutenção</TableHead>
-              <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead>
+              {canEdit ? <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1064,6 +1118,7 @@ function EquipmentSection({
                     </Badge>
                   ) : null}
                 </TableCell>
+                {canEdit ? (
                 <TableCell className="text-right">
                   <RowActions>
                     <RowIconButton title="Editar equipamento" onClick={() => openEdit(e)} />
@@ -1075,6 +1130,7 @@ function EquipmentSection({
                     />
                   </RowActions>
                 </TableCell>
+                ) : null}
               </TableRow>
             ))}
           </TableBody>

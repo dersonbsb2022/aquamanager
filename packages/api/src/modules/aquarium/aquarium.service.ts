@@ -2,12 +2,20 @@ import type { PrismaClient } from '@prisma/client';
 import { notFound } from '../../shared/errors/app-error.js';
 import { buildMeta, offsetFromPage, type PaginatedMeta } from '../../shared/utils/pagination.js';
 import {
+  aquariumViewableWhere,
+  requireAquariumEdit,
+  requireAquariumOwner,
+  requireAquariumView,
+  type AquariumAccessRole,
+} from '../../shared/middlewares/aquarium-access.js';
+import {
   buildWaterStatusSnapshot,
   fetchLatestParameterSnapshots,
   type WaterSummary,
 } from '../../shared/utils/water-parameter-snapshot.js';
 import type { createAquariumBodySchema, listAquariumsQuerySchema, updateAquariumBodySchema } from './aquarium.schema.js';
 import type { z } from 'zod';
+import { logAquariumActivity } from '../aquarium-activity/aquarium-activity.service.js';
 
 type ListQuery = z.infer<typeof listAquariumsQuerySchema>;
 type CreateBody = z.infer<typeof createAquariumBodySchema>;
@@ -21,6 +29,8 @@ export type AquariumListItem = {
   waterType: string;
   isActive: boolean;
   aliveQuantity: number;
+  accessRole: AquariumAccessRole;
+  ownerUserId: string;
   lastWaterTest: {
     id: string;
     testedAt: Date;
@@ -41,7 +51,7 @@ export async function listAquariums(
 ): Promise<{ items: AquariumListItem[]; meta: PaginatedMeta }> {
   const { page, perPage, includeInactive } = query;
   const where = {
-    userId,
+    ...aquariumViewableWhere(userId),
     ...(includeInactive ? {} : { isActive: true }),
   };
 
@@ -56,6 +66,11 @@ export async function listAquariums(
         orderBy: { testedAt: 'desc' },
         take: 1,
         select: { id: true, testedAt: true },
+      },
+      shares: {
+        where: { userId },
+        take: 1,
+        select: { role: true },
       },
     },
   });
@@ -75,6 +90,8 @@ export async function listAquariums(
   const mapped: AquariumListItem[] = items.map((a) => {
     const last = a.waterTests[0] ?? null;
     const snapshot = buildWaterStatusSnapshot(snapshotsByAquarium.get(a.id) ?? []);
+    const accessRole: AquariumAccessRole =
+      a.userId === userId ? 'OWNER' : (a.shares[0]?.role ?? 'VIEW');
     return {
       id: a.id,
       name: a.name,
@@ -83,6 +100,8 @@ export async function listAquariums(
       waterType: a.waterType,
       isActive: a.isActive,
       aliveQuantity: qtyByAquarium.get(a.id) ?? 0,
+      accessRole,
+      ownerUserId: a.userId,
       waterStatus: snapshot.summary,
       lastWaterTest: last
         ? {
@@ -117,8 +136,9 @@ export async function createAquarium(prisma: PrismaClient, userId: string, body:
 }
 
 export async function getAquariumDetail(prisma: PrismaClient, userId: string, id: string) {
-  const aquarium = await prisma.aquarium.findFirst({
-    where: { id, userId },
+  const access = await requireAquariumView(prisma, userId, id, { activeOnly: false });
+  const aquarium = await prisma.aquarium.findUnique({
+    where: { id },
     include: {
       waterTests: {
         orderBy: { testedAt: 'desc' },
@@ -127,8 +147,10 @@ export async function getAquariumDetail(prisma: PrismaClient, userId: string, id
           results: {
             include: { testParameter: true },
           },
+          createdBy: { select: { id: true, name: true, email: true } },
         },
       },
+      user: { select: { id: true, name: true, email: true } },
     },
   });
   if (!aquarium) throw notFound('Aquário não encontrado');
@@ -170,40 +192,67 @@ export async function getAquariumDetail(prisma: PrismaClient, userId: string, id
   return {
     ...aquarium,
     waterTests: undefined,
+    user: undefined,
     aliveQuantity: aliveAgg._sum.quantity ?? 0,
     lastWaterTest: lastTest,
     waterStatus,
     parameterAlerts,
+    accessRole: access.role,
+    isOwner: access.isOwner,
+    owner: aquarium.user,
   };
 }
 
 export async function updateAquarium(prisma: PrismaClient, userId: string, id: string, body: UpdateBody) {
-  const existing = await prisma.aquarium.findFirst({ where: { id, userId } });
-  if (!existing) throw notFound('Aquário não encontrado');
-  return prisma.aquarium.update({
-    where: { id },
-    data: {
-      ...body,
-      targetTempMin: body.targetTempMin === undefined ? undefined : body.targetTempMin,
-      targetTempMax: body.targetTempMax === undefined ? undefined : body.targetTempMax,
-      substrate: body.substrate === undefined ? undefined : body.substrate,
-      startDate: body.startDate === undefined ? undefined : body.startDate,
-      notes: body.notes === undefined ? undefined : body.notes,
-    },
+  await requireAquariumEdit(prisma, userId, id, { activeOnly: false });
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.aquarium.update({
+      where: { id },
+      data: {
+        ...body,
+        targetTempMin: body.targetTempMin === undefined ? undefined : body.targetTempMin,
+        targetTempMax: body.targetTempMax === undefined ? undefined : body.targetTempMax,
+        substrate: body.substrate === undefined ? undefined : body.substrate,
+        startDate: body.startDate === undefined ? undefined : body.startDate,
+        notes: body.notes === undefined ? undefined : body.notes,
+      },
+    });
+
+    await logAquariumActivity(tx, {
+      aquariumId: id,
+      userId,
+      action: 'UPDATE',
+      entityType: 'aquarium',
+      entityId: id,
+      description: `Atualizou informações do aquário "${row.name}"`,
+    });
+
+    return row;
   });
+  return updated;
 }
 
 export async function softDeleteAquarium(prisma: PrismaClient, userId: string, id: string) {
-  const existing = await prisma.aquarium.findFirst({ where: { id, userId } });
-  if (!existing) throw notFound('Aquário não encontrado');
-  await prisma.aquarium.update({
-    where: { id },
-    data: { isActive: false },
+  const { aquarium } = await requireAquariumOwner(prisma, userId, id, { activeOnly: false });
+  await prisma.$transaction(async (tx) => {
+    await tx.aquarium.update({
+      where: { id },
+      data: { isActive: false },
+    });
+    await logAquariumActivity(tx, {
+      aquariumId: id,
+      userId,
+      action: 'DELETE',
+      entityType: 'aquarium',
+      entityId: id,
+      description: `Arquivou o aquário "${aquarium.name}"`,
+    });
   });
 }
 
 export async function getAquariumSummary(prisma: PrismaClient, userId: string, aquariumId: string) {
-  const aquarium = await prisma.aquarium.findFirst({ where: { id: aquariumId, userId } });
+  await requireAquariumView(prisma, userId, aquariumId, { activeOnly: false });
+  const aquarium = await prisma.aquarium.findUnique({ where: { id: aquariumId } });
   if (!aquarium) throw notFound('Aquário não encontrado');
 
   const recentTests = await prisma.waterTest.findMany({

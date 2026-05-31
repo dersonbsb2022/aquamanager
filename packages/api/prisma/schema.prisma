@@ -17,7 +17,19 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  aquariums     Aquarium[]
+  aquariums              Aquarium[]
+  sharedAquariums        AquariumShare[]       @relation("AquariumShareMember")
+  aquariumSharesSent     AquariumShare[]       @relation("AquariumShareInviter")
+  activityLogs           AquariumActivityLog[]
+  createdWaterTests      WaterTest[]           @relation("WaterTestCreator")
+  createdAnimals         Animal[]              @relation("AnimalCreator")
+  updatedAnimals         Animal[]              @relation("AnimalUpdater")
+  createdWaterChanges    WaterChange[]         @relation("WaterChangeCreator")
+  createdEquipments      Equipment[]           @relation("EquipmentCreator")
+  updatedEquipments      Equipment[]           @relation("EquipmentUpdater")
+  createdDosings         Dosing[]              @relation("DosingCreator")
+  createdAquariumNotes   AquariumNote[]        @relation("AquariumNoteCreator")
+  updatedAquariumNotes   AquariumNote[]        @relation("AquariumNoteUpdater")
 
   @@map("users")
 }
@@ -28,6 +40,51 @@ enum WaterType {
   FRESHWATER
   SALTWATER
   BRACKISH
+}
+
+enum AquariumShareRole {
+  VIEW
+  EDIT
+}
+
+enum AquariumActivityAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+model AquariumShare {
+  id              String            @id @default(uuid())
+  aquariumId      String            @map("aquarium_id")
+  userId          String            @map("user_id")
+  role            AquariumShareRole
+  invitedByUserId String            @map("invited_by_user_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  aquarium        Aquarium          @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  user            User              @relation("AquariumShareMember", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy       User              @relation("AquariumShareInviter", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([aquariumId, userId])
+  @@map("aquarium_shares")
+}
+
+model AquariumActivityLog {
+  id          String                 @id @default(uuid())
+  aquariumId  String                 @map("aquarium_id")
+  userId      String                 @map("user_id")
+  action      AquariumActivityAction
+  entityType  String                 @map("entity_type")
+  entityId    String?                @map("entity_id")
+  description String
+  createdAt   DateTime               @default(now()) @map("created_at")
+
+  aquarium    Aquarium               @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([aquariumId, createdAt(sort: Desc)])
+  @@map("aquarium_activity_logs")
 }
 
 model Aquarium {
@@ -47,6 +104,8 @@ model Aquarium {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shares        AquariumShare[]
+  activityLogs  AquariumActivityLog[]
   animals       Animal[]
   waterTests    WaterTest[]
   waterChanges  WaterChange[]
@@ -58,12 +117,17 @@ model Aquarium {
 }
 
 model AquariumNote {
-  id          String   @id @default(uuid())
-  aquariumId  String   @map("aquarium_id")
-  content     String
-  createdAt   DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid())
+  aquariumId      String   @map("aquarium_id")
+  content         String
+  createdByUserId String?  @map("created_by_user_id")
+  updatedByUserId String?  @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  aquarium    Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  aquarium        Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy       User?    @relation("AquariumNoteCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy       User?    @relation("AquariumNoteUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("aquarium_notes")
 }
@@ -78,20 +142,24 @@ enum AnimalStatus {
 }
 
 model Animal {
-  id            String       @id @default(uuid())
-  aquariumId    String       @map("aquarium_id")
-  speciesName   String       @map("species_name")
-  commonName    String       @map("common_name")
-  quantity      Int          @default(1)
-  status        AnimalStatus @default(ALIVE)
-  addedDate     DateTime     @default(now()) @map("added_date")
-  removedDate   DateTime?    @map("removed_date")
-  notes         String?
-  photoUrl      String?      @map("photo_url")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
+  id              String       @id @default(uuid())
+  aquariumId      String       @map("aquarium_id")
+  speciesName     String       @map("species_name")
+  commonName      String       @map("common_name")
+  quantity        Int          @default(1)
+  status          AnimalStatus @default(ALIVE)
+  addedDate       DateTime     @default(now()) @map("added_date")
+  removedDate     DateTime?    @map("removed_date")
+  notes           String?
+  photoUrl        String?      @map("photo_url")
+  createdByUserId String?      @map("created_by_user_id")
+  updatedByUserId String?      @map("updated_by_user_id")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
 
-  aquarium      Aquarium     @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  aquarium        Aquarium     @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy       User?        @relation("AnimalCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy       User?        @relation("AnimalUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("animals")
 }
@@ -125,14 +193,16 @@ model ParameterRange {
 }
 
 model WaterTest {
-  id            String   @id @default(uuid())
-  aquariumId    String   @map("aquarium_id")
-  testedAt      DateTime @default(now()) @map("tested_at")
-  notes         String?
-  createdAt     DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid())
+  aquariumId      String   @map("aquarium_id")
+  testedAt        DateTime @default(now()) @map("tested_at")
+  notes           String?
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
-  aquarium      Aquarium          @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
-  results       WaterTestResult[]
+  aquarium        Aquarium          @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy       User?             @relation("WaterTestCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  results         WaterTestResult[]
 
   @@map("water_tests")
 }
@@ -161,9 +231,11 @@ model WaterChange {
   percentVolume     Float?   @map("percent_volume")
   usedDechlorinator Boolean  @default(false) @map("used_dechlorinator")
   notes             String?
+  createdByUserId   String?  @map("created_by_user_id")
   createdAt         DateTime @default(now()) @map("created_at")
 
   aquarium          Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy         User?    @relation("WaterChangeCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@map("water_changes")
 }
@@ -191,10 +263,14 @@ model Equipment {
   lastMaintenanceAt DateTime?     @map("last_maintenance_at")
   nextMaintenanceAt DateTime?     @map("next_maintenance_at")
   notes             String?
+  createdByUserId   String?       @map("created_by_user_id")
+  updatedByUserId   String?       @map("updated_by_user_id")
   createdAt         DateTime      @default(now()) @map("created_at")
   updatedAt         DateTime      @updatedAt @map("updated_at")
 
   aquarium          Aquarium      @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy         User?         @relation("EquipmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy         User?         @relation("EquipmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("equipments")
 }
@@ -202,16 +278,18 @@ model Equipment {
 // ==================== DOSAGEM DE PRODUTOS ====================
 
 model Dosing {
-  id            String   @id @default(uuid())
-  aquariumId    String   @map("aquarium_id")
-  productName   String   @map("product_name")
-  amountMl      Float    @map("amount_ml")
-  dosedAt       DateTime @default(now()) @map("dosed_at")
-  purpose       String?
-  notes         String?
-  createdAt     DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid())
+  aquariumId      String   @map("aquarium_id")
+  productName     String   @map("product_name")
+  amountMl        Float    @map("amount_ml")
+  dosedAt         DateTime @default(now()) @map("dosed_at")
+  purpose         String?
+  notes           String?
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
-  aquarium      Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  aquarium        Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy       User?    @relation("DosingCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@map("dosings")
 }

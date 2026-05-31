@@ -12,6 +12,16 @@ export type ApiErrorBody = {
 
 export type WaterType = 'FRESHWATER' | 'SALTWATER' | 'BRACKISH';
 
+export type AquariumAccessRole = 'OWNER' | 'VIEW' | 'EDIT';
+
+export type AquariumShareRole = 'VIEW' | 'EDIT';
+
+export type ActorUser = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 export type AquariumListItem = {
   id: string;
   name: string;
@@ -20,6 +30,8 @@ export type AquariumListItem = {
   waterType: WaterType;
   isActive: boolean;
   aliveQuantity: number;
+  accessRole?: AquariumAccessRole;
+  ownerUserId?: string;
   /** Situação geral sem testes */
   waterStatus: 'ok' | 'warning' | 'unknown';
   lastWaterTest: {
@@ -30,6 +42,30 @@ export type AquariumListItem = {
     trackedParameterCount: number;
     outOfRangeParameters: string[];
   } | null;
+};
+
+export type AquariumShare = {
+  id: string;
+  aquariumId: string;
+  userId: string;
+  role: AquariumShareRole;
+  invitedByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+  user: ActorUser;
+  invitedBy: ActorUser;
+};
+
+export type AquariumActivityLog = {
+  id: string;
+  aquariumId: string;
+  userId: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE';
+  entityType: string;
+  entityId: string | null;
+  description: string;
+  createdAt: string;
+  user: ActorUser;
 };
 
 export type Paginated<T> = {
@@ -63,6 +99,7 @@ export type WaterTest = {
   testedAt: string;
   notes: string | null;
   results: WaterTestResult[];
+  createdBy?: ActorUser | null;
 };
 
 export type Animal = {
@@ -75,6 +112,8 @@ export type Animal = {
   removedDate: string | null;
   notes: string | null;
   photoUrl: string | null;
+  createdBy?: ActorUser | null;
+  updatedBy?: ActorUser | null;
 };
 
 export type WaterChange = {
@@ -84,6 +123,7 @@ export type WaterChange = {
   percentVolume: number | null;
   usedDechlorinator: boolean;
   notes: string | null;
+  createdBy?: ActorUser | null;
 };
 
 export type Equipment = {
@@ -95,6 +135,8 @@ export type Equipment = {
   lastMaintenanceAt: string | null;
   nextMaintenanceAt: string | null;
   notes: string | null;
+  createdBy?: ActorUser | null;
+  updatedBy?: ActorUser | null;
 };
 
 export type Dosing = {
@@ -104,10 +146,14 @@ export type Dosing = {
   dosedAt: string;
   purpose: string | null;
   notes: string | null;
+  createdBy?: ActorUser | null;
 };
 
 export type AquariumNote = {
   id: string;
   content: string;
   createdAt: string;
+  updatedAt?: string;
+  createdBy?: ActorUser | null;
+  updatedBy?: ActorUser | null;
 };

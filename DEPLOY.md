@@ -33,7 +33,26 @@ O nome da imagem é sempre **`ghcr.io/<owner>/<nome-do-repositório>:latest`**.
 6. JWT com **mínimo 32 caracteres** cada.
 7. DNS `aqua.tmcsuporte.com.br` apontando para o servidor.
 
-## Se o serviço reinicia em loop
+## Migrações do banco (automático)
+
+**Não é necessário rodar SQL manualmente** após cada deploy, desde que a imagem inclua as migrations em `packages/api/prisma/migrations/`.
+
+Ao subir o container `aquamanager`, o script `/start.sh`:
+
+1. Aguarda o Postgres ficar acessível (até ~60s, 30 tentativas).
+2. Executa `npx prisma migrate deploy` (aplica só migrations pendentes).
+3. Só então inicia a API e o nginx.
+
+Ou seja: **redeploy da stack com imagem nova = banco atualizado automaticamente**.
+
+### Desenvolvimento local
+
+```bash
+npm run db:migrate:deploy   # aplica migrations pendentes
+npm run dev                 # também roda migrate deploy antes de subir api+web
+```
+
+### Se o serviço reinicia em loop
 
 - Logs do container `aquamanager`: falha comum = Postgres ainda não subiu ou `DATABASE_URL` errada.
 - O `start.sh` tenta migrar até 60s; depois disso o container para com erro explícito.

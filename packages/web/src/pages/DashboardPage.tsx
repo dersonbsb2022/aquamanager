@@ -7,6 +7,7 @@ import type { AquariumListItem, Paginated } from '../types/api.js';
 import { AquariumEditDialog } from '../components/AquariumEditDialog.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
 import { RowIconButton } from '../components/row-actions.js';
+import { canEditAquarium, accessRoleLabel, isAquariumOwner } from '../lib/aquariumAccess.js';
 import { Badge } from '../components/ui/badge.js';
 import { Button } from '../components/ui/button.js';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.js';
@@ -76,9 +77,14 @@ export function DashboardPage() {
                   </Link>
                   <div className="flex shrink-0 items-center gap-1">
                     {!a.isActive ? <Badge variant="warning">Inativo</Badge> : null}
+                    {a.accessRole && !isAquariumOwner(a.accessRole) ? (
+                      <Badge variant={a.accessRole === 'VIEW' ? 'default' : 'warning'}>
+                        {a.accessRole === 'VIEW' ? 'Compartilhado' : 'Compartilhado · editar'}
+                      </Badge>
+                    ) : null}
                     <RowIconButton
                       title="Editar aquário"
-                      disabled={!a.isActive}
+                      disabled={!a.isActive || !canEditAquarium(a.accessRole)}
                       onClick={() => setEditingAquarium(a)}
                     />
                   </div>
@@ -88,6 +94,7 @@ export function DashboardPage() {
                 <CardContent className="space-y-3 text-sm text-muted-foreground">
                   <p>
                     {a.volumeLiters} L · {waterLabel(a.waterType)}
+                    {a.accessRole ? ` · ${accessRoleLabel(a.accessRole)}` : ''}
                   </p>
                   <p>Fauna viva: {a.aliveQuantity} indivíduos (soma quantidades)</p>
                   <div className="flex items-center justify-between gap-2">

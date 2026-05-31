@@ -35,10 +35,11 @@ docker run -d --name am-pg -e POSTGRES_USER=aquamanager -e POSTGRES_PASSWORD=cha
 # Na raiz, após npm install:
 cp .env.example .env    # configure DATABASE_URL
 
-cd packages/api
-npx prisma migrate deploy   # ou: prisma migrate dev
-npm run prisma:seed
+npm run db:migrate:deploy   # aplica migrations pendentes
+npm run db:seed             # dados iniciais (parâmetros, etc.)
 ```
+
+Em produção (imagem única), o `start.sh` do container já executa `prisma migrate deploy` antes de iniciar a API.
 
 ### 2) API
 

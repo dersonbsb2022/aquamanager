@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { TestParameter, WaterTest, WaterTestResult } from '../types/api.js';
+import { ActorLabel } from './ActorLabel.js';
 import {
   evaluateParameterStatus,
   idealRangeLabel,
@@ -175,6 +176,7 @@ export function WaterTestSnapshotChart({
           <> · {items.length} parâmetro(s)</>
         )}
       </p>
+      <ActorLabel user={test.createdBy} />
 
       <ul className="space-y-4">
         {items.map((item) => (

@@ -77,6 +77,17 @@ import {
   listAquariumNotes,
   updateAquariumNote,
 } from './modules/aquarium-note/aquarium-note.service.js';
+import { listAquariumActivity } from './modules/aquarium-activity/aquarium-activity.service.js';
+import {
+  createAquariumShareBodySchema,
+  updateAquariumShareBodySchema,
+} from './modules/aquarium-share/aquarium-share.schema.js';
+import {
+  createAquariumShare,
+  deleteAquariumShare,
+  listAquariumShares,
+  updateAquariumShare,
+} from './modules/aquarium-share/aquarium-share.service.js';
 import { updateProfileBodySchema } from './modules/user/user.schema.js';
 import { getProfile, updateProfile } from './modules/user/user.service.js';
 import {
@@ -96,6 +107,11 @@ const uuidParamSchema = z.object({
 
 const aquariumParamSchema = z.object({
   aquariumId: z.string().uuid(),
+});
+
+const aquariumShareParamSchema = z.object({
+  aquariumId: z.string().uuid(),
+  shareId: z.string().uuid(),
 });
 
 async function readPhotoUpload(req: FastifyRequest) {
@@ -425,6 +441,44 @@ async function authedRoutesPlugin(instance: FastifyInstance): Promise<void> {
       const userId = req.userId!;
       const detail = await getAquariumDetail(instance.prisma, userId, aquariumId);
       return sendOk(reply, detail);
+    });
+
+    instance.get('/aquariums/:aquariumId/shares', async (req, reply) => {
+      const { aquariumId } = aquariumParamSchema.parse(req.params);
+      const userId = req.userId!;
+      const result = await listAquariumShares(instance.prisma, userId, aquariumId);
+      return sendOk(reply, result);
+    });
+
+    instance.post('/aquariums/:aquariumId/shares', async (req, reply) => {
+      const { aquariumId } = aquariumParamSchema.parse(req.params);
+      const body = createAquariumShareBodySchema.parse(req.body);
+      const userId = req.userId!;
+      const share = await createAquariumShare(instance.prisma, userId, aquariumId, body);
+      return sendOk(reply, share, 201);
+    });
+
+    instance.patch('/aquariums/:aquariumId/shares/:shareId', async (req, reply) => {
+      const { aquariumId, shareId } = aquariumShareParamSchema.parse(req.params);
+      const body = updateAquariumShareBodySchema.parse(req.body);
+      const userId = req.userId!;
+      const share = await updateAquariumShare(instance.prisma, userId, aquariumId, shareId, body);
+      return sendOk(reply, share);
+    });
+
+    instance.delete('/aquariums/:aquariumId/shares/:shareId', async (req, reply) => {
+      const { aquariumId, shareId } = aquariumShareParamSchema.parse(req.params);
+      const userId = req.userId!;
+      await deleteAquariumShare(instance.prisma, userId, aquariumId, shareId);
+      return sendNoContent(reply);
+    });
+
+    instance.get('/aquariums/:aquariumId/activity', async (req, reply) => {
+      const { aquariumId } = aquariumParamSchema.parse(req.params);
+      const query = paginationQuerySchema.parse(req.query);
+      const userId = req.userId!;
+      const result = await listAquariumActivity(instance.prisma, userId, aquariumId, query);
+      return sendOk(reply, result);
     });
 
     instance.put('/aquariums/:aquariumId', async (req, reply) => {

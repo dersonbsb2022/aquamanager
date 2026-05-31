@@ -5,6 +5,7 @@ import { RowActions, RowIconButton, rowIconClass } from './row-actions.js';
 import { cn } from '../lib/utils.js';
 import { apiFetch, apiUpload } from '../services/api.js';
 import type { AccessToken, AquariumNote, Paginated } from '../types/api.js';
+import { ActorLabel } from './ActorLabel.js';
 import { AquariumPhoto } from './AquariumPhoto.js';
 import { PhotoCropDialog } from './PhotoCropDialog.js';
 import { Button } from './ui/button.js';
@@ -24,9 +25,11 @@ type AquariumInfo = {
 export function AquariumInfoPanel({
   aquarium,
   token,
+  canEdit = true,
 }: {
   aquarium: AquariumInfo;
   token: AccessToken | null;
+  canEdit?: boolean;
 }) {
   const qc = useQueryClient();
   const [tempMin, setTempMin] = useState('');
@@ -199,7 +202,7 @@ export function AquariumInfoPanel({
   const totalNotes = notesQ.data?.meta.total ?? 0;
   const hiddenCount = Math.max(0, totalNotes - 3);
 
-  const tempFieldsDisabled = !aquarium.isActive || !editingTemp;
+  const tempFieldsDisabled = !canEdit || !aquarium.isActive || !editingTemp;
 
   return (
     <Card>
@@ -211,6 +214,7 @@ export function AquariumInfoPanel({
           <p className="font-medium text-foreground">Foto do aquário</p>
           <div className="flex flex-col items-center gap-4 py-1">
             <AquariumPhoto src={aquarium.photoUrl} name={aquarium.name} variant="hero" />
+            {canEdit ? (
             <RowActions className="justify-center">
               <label
                 title={uploadPhotoM.isPending ? 'Aguarde…' : aquarium.photoUrl ? 'Trocar foto' : 'Enviar foto'}
@@ -242,7 +246,10 @@ export function AquariumInfoPanel({
                 />
               ) : null}
             </RowActions>
+            ) : null}
+            {canEdit ? (
             <p className="text-center text-xs text-muted-foreground">JPEG, PNG, WebP ou GIF — até 5 MB.</p>
+            ) : null}
             {uploadPhotoM.isError ? (
               <p className="text-center text-xs text-red-600">{(uploadPhotoM.error as Error).message}</p>
             ) : null}
@@ -285,15 +292,17 @@ export function AquariumInfoPanel({
               <p className="text-xs text-red-600">{(saveTempM.error as Error).message}</p>
             ) : null}
             {editingTemp ? (
-              <Button type="submit" size="sm" disabled={!aquarium.isActive || saveTempM.isPending}>
+              <Button type="submit" size="sm" disabled={!canEdit || !aquarium.isActive || saveTempM.isPending}>
                 {saveTempM.isPending ? 'Salvando…' : 'Salvar temperatura'}
               </Button>
             ) : (
               <>
                 <p className="text-xs font-medium text-emerald-400">Temperatura alvo salva.</p>
+                {canEdit ? (
                 <Button type="button" variant="outline" size="sm" disabled={!aquarium.isActive} onClick={() => setEditingTemp(true)}>
                   Editar temperatura
                 </Button>
+                ) : null}
               </>
             )}
           </form>
@@ -339,7 +348,11 @@ export function AquariumInfoPanel({
                     <>
                       <p className="whitespace-pre-wrap text-foreground">{n.content}</p>
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs text-muted-foreground">{new Date(n.createdAt).toLocaleString('pt-BR')}</p>
+                        <div className="space-y-1">
+                          <p className="text-xs text-muted-foreground">{new Date(n.createdAt).toLocaleString('pt-BR')}</p>
+                          <ActorLabel user={n.createdBy} prefix="Por" />
+                        </div>
+                        {canEdit ? (
                         <RowActions>
                           <RowIconButton title="Editar nota" onClick={() => startEditNote(n)} />
                           <RowIconButton
@@ -349,6 +362,7 @@ export function AquariumInfoPanel({
                             onClick={() => requestDeleteNote(n)}
                           />
                         </RowActions>
+                        ) : null}
                       </div>
                     </>
                   )}
@@ -368,6 +382,7 @@ export function AquariumInfoPanel({
             </Button>
           ) : null}
 
+          {canEdit ? (
           <form className="space-y-2 border-t border-border pt-4" onSubmit={onAddNote}>
             <Label htmlFor="newNote">Nova nota</Label>
             <textarea
@@ -386,6 +401,7 @@ export function AquariumInfoPanel({
               Adicionar nota
             </Button>
           </form>
+          ) : null}
         </div>
       </CardContent>
 

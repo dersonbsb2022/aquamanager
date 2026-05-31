@@ -1,8 +1,15 @@
 import type { PrismaClient } from '@prisma/client';
 import { notFound } from '../../shared/errors/app-error.js';
 import { buildMeta, offsetFromPage } from '../../shared/utils/pagination.js';
-import { findOwnedAquarium } from '../../shared/middlewares/ownership.js';
+import {
+  aquariumEditableWhere,
+  aquariumViewableWhere,
+  requireAquariumEdit,
+  requireAquariumView,
+} from '../../shared/middlewares/aquarium-access.js';
+import { actorUserSelect } from '../../shared/types/actor-user.js';
 import { computeIsWithinRange } from '../../shared/utils/range.js';
+import { logAquariumActivity } from '../aquarium-activity/aquarium-activity.service.js';
 import type { z } from 'zod';
 import type {
   createWaterTestBodySchema,
@@ -14,13 +21,15 @@ type CreateBody = z.infer<typeof createWaterTestBodySchema>;
 type HistoryQuery = z.infer<typeof waterTestHistoryQuerySchema>;
 type ListQuery = z.infer<typeof listWaterTestsQuerySchema>;
 
+const createdByInclude = { createdBy: { select: actorUserSelect } } as const;
+
 export async function listWaterTests(
   prisma: PrismaClient,
   userId: string,
   aquariumId: string,
   query: ListQuery,
 ) {
-  await findOwnedAquarium(prisma, userId, aquariumId, { activeOnly: false });
+  await requireAquariumView(prisma, userId, aquariumId, { activeOnly: false });
   const { page, perPage } = query;
   const where = {
     aquariumId,
@@ -39,6 +48,7 @@ export async function listWaterTests(
       results: {
         include: { testParameter: true },
       },
+      ...createdByInclude,
     },
   });
   return { items, meta: buildMeta(page, perPage, total) };
@@ -50,7 +60,7 @@ export async function createWaterTest(
   aquariumId: string,
   body: CreateBody,
 ) {
-  const aquarium = await findOwnedAquarium(prisma, userId, aquariumId, { activeOnly: true });
+  const { aquarium } = await requireAquariumEdit(prisma, userId, aquariumId, { activeOnly: true });
 
   const parameterIds = [...new Set(body.results.map((r) => r.testParameterId))];
   const ranges = await prisma.parameterRange.findMany({
@@ -72,6 +82,7 @@ export async function createWaterTest(
         aquariumId,
         testedAt: body.testedAt ?? undefined,
         notes: body.notes ?? undefined,
+        createdByUserId: userId,
       },
     });
 
@@ -89,10 +100,20 @@ export async function createWaterTest(
       });
     }
 
+    await logAquariumActivity(tx, {
+      aquariumId,
+      userId,
+      action: 'CREATE',
+      entityType: 'water_test',
+      entityId: test.id,
+      description: 'Registrou teste de água',
+    });
+
     return tx.waterTest.findUniqueOrThrow({
       where: { id: test.id },
       include: {
         results: { include: { testParameter: true } },
+        ...createdByInclude,
       },
     });
   });
@@ -100,10 +121,11 @@ export async function createWaterTest(
 
 export async function getWaterTestById(prisma: PrismaClient, userId: string, id: string) {
   const test = await prisma.waterTest.findFirst({
-    where: { id, aquarium: { userId } },
+    where: { id, aquarium: aquariumViewableWhere(userId) },
     include: {
       aquarium: { select: { id: true, name: true, waterType: true } },
       results: { include: { testParameter: true } },
+      ...createdByInclude,
     },
   });
   if (!test) throw notFound('Teste de água não encontrado');
@@ -112,11 +134,22 @@ export async function getWaterTestById(prisma: PrismaClient, userId: string, id:
 
 export async function deleteWaterTest(prisma: PrismaClient, userId: string, id: string) {
   const test = await prisma.waterTest.findFirst({
-    where: { id, aquarium: { userId } },
+    where: { id, aquarium: aquariumEditableWhere(userId) },
     select: { id: true, aquariumId: true },
   });
   if (!test) throw notFound('Teste de água não encontrado');
-  await prisma.waterTest.delete({ where: { id } });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.waterTest.delete({ where: { id } });
+    await logAquariumActivity(tx, {
+      aquariumId: test.aquariumId,
+      userId,
+      action: 'DELETE',
+      entityType: 'water_test',
+      entityId: id,
+      description: 'Excluiu teste de água',
+    });
+  });
 }
 
 export async function historyForParameter(
@@ -125,7 +158,7 @@ export async function historyForParameter(
   aquariumId: string,
   query: HistoryQuery,
 ) {
-  const aquarium = await findOwnedAquarium(prisma, userId, aquariumId, { activeOnly: false });
+  const { aquarium } = await requireAquariumView(prisma, userId, aquariumId, { activeOnly: false });
   const tp = await prisma.testParameter.findFirst({
     where: { name: query.parameter },
   });
