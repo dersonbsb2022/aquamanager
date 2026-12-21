@@ -37,6 +37,7 @@ function recurrenceLabel(recurrence: TpaRecurrence, intervalDays: number | null)
   if (recurrence === 'WEEKLY') return 'semanal';
   if (recurrence === 'BIWEEKLY') return 'quinzenal';
   if (recurrence === 'MONTHLY') return 'mensal';
+  if (recurrence === 'ONCE') return 'somente nesta data';
   return `a cada ${intervalDays} dias`;
 }
 
@@ -189,8 +190,9 @@ async function advanceSchedule(
 
   const today = todayYmdSaoPaulo();
   const due = ymdFromDbDate(existing.nextDueOn);
-  const following = nextOccurrenceYmd(due, existing.recurrence, existing.intervalDays);
-  const nextDueOn = advanceUntilOnOrAfter(following, today, existing.recurrence, existing.intervalDays);
+  const once = existing.recurrence === 'ONCE';
+  const following = once ? due : nextOccurrenceYmd(due, existing.recurrence, existing.intervalDays);
+  const nextDueOn = once ? due : advanceUntilOnOrAfter(following, today, existing.recurrence, existing.intervalDays);
 
   return prisma.$transaction(async (tx) => {
     let waterChange = null;
@@ -212,7 +214,7 @@ async function advanceSchedule(
 
     const updated = await tx.tpaSchedule.update({
       where: { id: scheduleId },
-      data: { nextDueOn: dateFromYmd(nextDueOn) },
+      data: once ? { active: false } : { nextDueOn: dateFromYmd(nextDueOn) },
       include: scheduleInclude,
     });
 
@@ -223,8 +225,12 @@ async function advanceSchedule(
       entityType: complete ? 'water_change' : 'tpa_schedule',
       entityId: complete ? waterChange?.id : scheduleId,
       description: complete
-        ? `Concluiu a TPA de ${waterChange?.volumeLiters} L. Próxima em ${nextDueOn}`
-        : `Pulou a TPA de ${due}. Próxima em ${nextDueOn}`,
+        ? once
+          ? `Concluiu a TPA de ${waterChange?.volumeLiters} L.`
+          : `Concluiu a TPA de ${waterChange?.volumeLiters} L. Próxima em ${nextDueOn}`
+        : once
+          ? `Pulou a TPA de ${due}.`
+          : `Pulou a TPA de ${due}. Próxima em ${nextDueOn}`,
     });
 
     return { schedule: serializeSchedule(updated), waterChange };

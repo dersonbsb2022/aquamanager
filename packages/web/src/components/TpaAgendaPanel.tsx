@@ -233,6 +233,7 @@ function TpaScheduleForm({
             <option value="BIWEEKLY">Quinzenal</option>
             <option value="MONTHLY">Mensal</option>
             <option value="CUSTOM">Customizada</option>
+            <option value="ONCE">Somente nesta data</option>
           </select>
         </div>
       </div>

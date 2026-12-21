@@ -4,6 +4,7 @@ export function recurrenceLabel(recurrence: TpaRecurrence, intervalDays: number 
   if (recurrence === 'WEEKLY') return 'Semanal';
   if (recurrence === 'BIWEEKLY') return 'Quinzenal';
   if (recurrence === 'MONTHLY') return 'Mensal';
+  if (recurrence === 'ONCE') return 'Somente nesta data';
   return intervalDays ? `A cada ${intervalDays} dias` : 'Customizada';
 }
 

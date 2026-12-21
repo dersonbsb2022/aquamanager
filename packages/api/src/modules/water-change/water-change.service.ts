@@ -8,6 +8,7 @@ import {
 } from '../../shared/middlewares/aquarium-access.js';
 import { actorUserSelect } from '../../shared/types/actor-user.js';
 import { computePercentVolume } from '../../shared/utils/percent-volume.js';
+import { startOfNextSaoPauloDay, todayYmdSaoPaulo } from '../../shared/utils/tpa-calendar.js';
 import { logAquariumActivity } from '../aquarium-activity/aquarium-activity.service.js';
 import type { z } from 'zod';
 import type { createWaterChangeBodySchema } from './water-change.schema.js';
@@ -22,7 +23,10 @@ export async function listWaterChanges(
 ) {
   await requireAquariumView(prisma, userId, aquariumId, { activeOnly: false });
   const { page, perPage } = query;
-  const where = { aquariumId };
+  const where = {
+    aquariumId,
+    changedAt: { lt: startOfNextSaoPauloDay(todayYmdSaoPaulo()) },
+  };
   const total = await prisma.waterChange.count({ where });
   const items = await prisma.waterChange.findMany({
     where,

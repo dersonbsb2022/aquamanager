@@ -126,7 +126,7 @@ export type WaterChange = {
   createdBy?: ActorUser | null;
 };
 
-export type TpaRecurrence = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'CUSTOM';
+export type TpaRecurrence = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'CUSTOM' | 'ONCE';
 
 export type TpaSchedule = {
   id: string;

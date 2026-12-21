@@ -59,6 +59,7 @@ enum TpaRecurrence {
   BIWEEKLY
   MONTHLY
   CUSTOM
+  ONCE
 }
 
 model AquariumShare {

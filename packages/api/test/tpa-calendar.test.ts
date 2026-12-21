@@ -11,6 +11,7 @@ describe('calendário de TPA', () => {
     expect(nextOccurrenceYmd('2026-12-21', 'WEEKLY', null)).toBe('2026-12-28');
     expect(nextOccurrenceYmd('2026-12-21', 'BIWEEKLY', null)).toBe('2027-01-04');
     expect(nextOccurrenceYmd('2026-12-21', 'CUSTOM', 10)).toBe('2026-12-31');
+    expect(nextOccurrenceYmd('2026-12-21', 'ONCE', null)).toBe('2026-12-21');
   });
 
   it('mensal respeita o último dia do mês', () => {

@@ -5,12 +5,21 @@ const TZ = 'America/Sao_Paulo';
 export type TpaAlertKind = 'DAY_BEFORE' | 'DUE_TODAY' | 'OVERDUE';
 
 export function todayYmdSaoPaulo(now = new Date()): string {
+  return ymdFromInstantSaoPaulo(now);
+}
+
+export function ymdFromInstantSaoPaulo(value: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: TZ,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(now);
+  }).format(value);
+}
+
+/** Início do dia seguinte em America/Sao_Paulo, como instante UTC. O fuso não observa horário de verão. */
+export function startOfNextSaoPauloDay(todayYmd: string): Date {
+  return new Date(`${addDaysYmd(todayYmd, 1)}T03:00:00.000Z`);
 }
 
 export function addDaysYmd(ymd: string, days: number): string {
@@ -36,6 +45,7 @@ export function nextOccurrenceYmd(
   recurrence: TpaRecurrence,
   intervalDays: number | null,
 ): string {
+  if (recurrence === 'ONCE') return currentYmd;
   if (recurrence === 'WEEKLY') return addDaysYmd(currentYmd, 7);
   if (recurrence === 'BIWEEKLY') return addDaysYmd(currentYmd, 14);
   if (recurrence === 'MONTHLY') return addMonthsYmd(currentYmd, 1);
