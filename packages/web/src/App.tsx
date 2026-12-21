@@ -9,6 +9,7 @@ import { NewWaterTestPage } from './pages/NewWaterTestPage.js';
 import { CreateUserPage } from './pages/CreateUserPage.js';
 import { SettingsPage } from './pages/SettingsPage.js';
 import { TestParametersPage } from './pages/TestParametersPage.js';
+import { AlertsPage } from './pages/AlertsPage.js';
 import { AppHeader } from './components/AppHeader.js';
 
 const queryClient = new QueryClient();
@@ -40,6 +41,7 @@ export function App() {
             <Route path="/aquariums/new" element={<NewAquariumPage />} />
             <Route path="/aquariums/:aquariumId" element={<AquariumDetailPage />} />
             <Route path="/aquariums/:aquariumId/water-tests/new" element={<NewWaterTestPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/test-parameters" element={<TestParametersPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/settings/create-user" element={<CreateUserPage />} />

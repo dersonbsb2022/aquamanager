@@ -126,6 +126,47 @@ export type WaterChange = {
   createdBy?: ActorUser | null;
 };
 
+export type TpaRecurrence = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'CUSTOM';
+
+export type TpaSchedule = {
+  id: string;
+  aquariumId: string;
+  volumeLiters: number;
+  percentVolume: number | null;
+  usedDechlorinator: boolean;
+  notes: string | null;
+  recurrence: TpaRecurrence;
+  intervalDays: number | null;
+  startsOn: string;
+  nextDueOn: string;
+  active: boolean;
+  createdBy?: ActorUser | null;
+};
+
+export type TpaAlertKind = 'DAY_BEFORE' | 'DUE_TODAY' | 'OVERDUE';
+
+export type TpaAlertItem = {
+  id: string;
+  kind: TpaAlertKind;
+  dueOn: string;
+  aquariumId: string;
+  aquariumName: string;
+  scheduleId: string;
+  volumeLiters: number;
+  percentVolume: number | null;
+  recurrence: TpaRecurrence;
+  intervalDays: number | null;
+  canEdit: boolean;
+  title: string;
+  message: string;
+};
+
+export type TpaAlertsResponse = {
+  today: string;
+  items: TpaAlertItem[];
+  counts: { dayBefore: number; today: number; overdue: number; total: number };
+};
+
 export type Equipment = {
   id: string;
   type: string;

@@ -54,6 +54,20 @@ import {
 import { createWaterChangeBodySchema } from './modules/water-change/water-change.schema.js';
 import { createWaterChange, deleteWaterChange, listWaterChanges } from './modules/water-change/water-change.service.js';
 import {
+  completeTpaScheduleBodySchema,
+  createTpaScheduleBodySchema,
+  updateTpaScheduleBodySchema,
+} from './modules/tpa-schedule/tpa-schedule.schema.js';
+import {
+  completeTpaSchedule,
+  createTpaSchedule,
+  deleteTpaSchedule,
+  listTpaAlerts,
+  listTpaSchedules,
+  skipTpaSchedule,
+  updateTpaSchedule,
+} from './modules/tpa-schedule/tpa-schedule.service.js';
+import {
   createEquipmentBodySchema,
   equipmentMaintenanceBodySchema,
   updateEquipmentBodySchema,
@@ -123,7 +137,13 @@ async function readPhotoUpload(req: FastifyRequest) {
 async function authedRoutesPlugin(instance: FastifyInstance): Promise<void> {
   instance.addHook('preHandler', authMiddleware);
 
-  instance.get('/users/me', async (req, reply) => {
+    instance.get('/alerts', async (req, reply) => {
+      const userId = req.userId!;
+      const result = await listTpaAlerts(instance.prisma, userId);
+      return sendOk(reply, result);
+    });
+
+    instance.get('/users/me', async (req, reply) => {
       const userId = req.userId!;
       const profile = await getProfile(instance.prisma, userId);
       return sendOk(reply, profile);
@@ -378,6 +398,51 @@ async function authedRoutesPlugin(instance: FastifyInstance): Promise<void> {
       const userId = req.userId!;
       const wc = await createWaterChange(instance.prisma, userId, aquariumId, body);
       return sendOk(reply, wc, 201);
+    });
+
+    instance.get('/aquariums/:aquariumId/tpa-schedules', async (req, reply) => {
+      const { aquariumId } = aquariumParamSchema.parse(req.params);
+      const userId = req.userId!;
+      const result = await listTpaSchedules(instance.prisma, userId, aquariumId);
+      return sendOk(reply, result);
+    });
+
+    instance.post('/aquariums/:aquariumId/tpa-schedules', async (req, reply) => {
+      const { aquariumId } = aquariumParamSchema.parse(req.params);
+      const body = createTpaScheduleBodySchema.parse(req.body);
+      const userId = req.userId!;
+      const schedule = await createTpaSchedule(instance.prisma, userId, aquariumId, body);
+      return sendOk(reply, schedule, 201);
+    });
+
+    instance.patch('/tpa-schedules/:id', async (req, reply) => {
+      const { id } = uuidParamSchema.parse(req.params);
+      const body = updateTpaScheduleBodySchema.parse(req.body);
+      const userId = req.userId!;
+      const schedule = await updateTpaSchedule(instance.prisma, userId, id, body);
+      return sendOk(reply, schedule);
+    });
+
+    instance.delete('/tpa-schedules/:id', async (req, reply) => {
+      const { id } = uuidParamSchema.parse(req.params);
+      const userId = req.userId!;
+      await deleteTpaSchedule(instance.prisma, userId, id);
+      return sendNoContent(reply);
+    });
+
+    instance.post('/tpa-schedules/:id/complete', async (req, reply) => {
+      const { id } = uuidParamSchema.parse(req.params);
+      const body = completeTpaScheduleBodySchema.parse(req.body ?? {});
+      const userId = req.userId!;
+      const result = await completeTpaSchedule(instance.prisma, userId, id, body);
+      return sendOk(reply, result);
+    });
+
+    instance.post('/tpa-schedules/:id/skip', async (req, reply) => {
+      const { id } = uuidParamSchema.parse(req.params);
+      const userId = req.userId!;
+      const result = await skipTpaSchedule(instance.prisma, userId, id);
+      return sendOk(reply, result);
     });
 
     instance.get('/aquariums/:aquariumId/equipments', async (req, reply) => {

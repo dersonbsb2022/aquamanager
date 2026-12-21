@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Menu, X } from 'lucide-react';
 import { cn } from '../lib/utils.js';
+import { useAuth } from '../hooks/useAuth.js';
+import { apiFetch } from '../services/api.js';
+import type { TpaAlertsResponse } from '../types/api.js';
 import { Button } from './ui/button.js';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', match: (path: string) => path === '/' || path.startsWith('/aquariums') },
+  { to: '/alerts', label: 'Alertas', match: (path: string) => path.startsWith('/alerts') },
   { to: '/test-parameters', label: 'Parâmetros', match: (path: string) => path.startsWith('/test-parameters') },
   { to: '/settings', label: 'Configurações', match: (path: string) => path.startsWith('/settings') },
 ] as const;
@@ -17,6 +22,14 @@ type AppHeaderProps = {
 export function AppHeader({ onLogout }: AppHeaderProps) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const { token } = useAuth();
+  const alertsQ = useQuery({
+    queryKey: ['alerts'],
+    queryFn: () => apiFetch<TpaAlertsResponse>('/alerts', { token }),
+    enabled: Boolean(token),
+    refetchInterval: 60_000,
+  });
+  const alertCount = alertsQ.data?.counts.total ?? 0;
 
   useEffect(() => {
     setOpen(false);
@@ -43,6 +56,11 @@ export function AppHeader({ onLogout }: AppHeaderProps) {
           {NAV_ITEMS.map((item) => (
             <Link key={item.to} className={linkClass(item.match(pathname))} to={item.to}>
               {item.label}
+              {item.to === '/alerts' && alertCount > 0 ? (
+                <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500/20 px-1.5 text-[11px] text-amber-300">
+                  {alertCount}
+                </span>
+              ) : null}
             </Link>
           ))}
           <Button variant="outline" size="sm" type="button" className="ml-1" onClick={onLogout}>
@@ -74,6 +92,7 @@ export function AppHeader({ onLogout }: AppHeaderProps) {
             {NAV_ITEMS.map((item) => (
               <Link key={item.to} className={linkClass(item.match(pathname), true)} to={item.to}>
                 {item.label}
+                {item.to === '/alerts' && alertCount > 0 ? ` (${alertCount})` : ''}
               </Link>
             ))}
             <Button

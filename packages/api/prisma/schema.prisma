@@ -25,6 +25,7 @@ model User {
   createdAnimals         Animal[]              @relation("AnimalCreator")
   updatedAnimals         Animal[]              @relation("AnimalUpdater")
   createdWaterChanges    WaterChange[]         @relation("WaterChangeCreator")
+  createdTpaSchedules    TpaSchedule[]         @relation("TpaScheduleCreator")
   createdEquipments      Equipment[]           @relation("EquipmentCreator")
   updatedEquipments      Equipment[]           @relation("EquipmentUpdater")
   createdDosings         Dosing[]              @relation("DosingCreator")
@@ -51,6 +52,13 @@ enum AquariumActivityAction {
   CREATE
   UPDATE
   DELETE
+}
+
+enum TpaRecurrence {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  CUSTOM
 }
 
 model AquariumShare {
@@ -112,6 +120,7 @@ model Aquarium {
   equipments    Equipment[]
   dosings       Dosing[]
   aquariumNotes AquariumNote[]
+  tpaSchedules  TpaSchedule[]
 
   @@map("aquariums")
 }
@@ -236,8 +245,35 @@ model WaterChange {
 
   aquarium          Aquarium @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
   createdBy         User?    @relation("WaterChangeCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  scheduleId        String?  @map("schedule_id")
+  schedule          TpaSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
 
   @@map("water_changes")
+}
+
+model TpaSchedule {
+  id                 String        @id @default(uuid())
+  aquariumId         String        @map("aquarium_id")
+  volumeLiters       Float         @map("volume_liters")
+  percentVolume      Float?        @map("percent_volume")
+  usedDechlorinator  Boolean       @default(false) @map("used_dechlorinator")
+  notes              String?
+  recurrence         TpaRecurrence
+  intervalDays       Int?          @map("interval_days")
+  startsOn           DateTime      @map("starts_on") @db.Date
+  nextDueOn          DateTime      @map("next_due_on") @db.Date
+  active             Boolean       @default(true)
+  createdByUserId    String?       @map("created_by_user_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  aquarium           Aquarium      @relation(fields: [aquariumId], references: [id], onDelete: Cascade)
+  createdBy          User?         @relation("TpaScheduleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  completions        WaterChange[]
+
+  @@index([aquariumId, nextDueOn])
+  @@index([nextDueOn, active])
+  @@map("tpa_schedules")
 }
 
 // ==================== EQUIPAMENTOS ====================

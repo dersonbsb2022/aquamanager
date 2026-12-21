@@ -13,7 +13,6 @@ import type {
   Equipment,
   Paginated,
   TestParameter,
-  WaterChange,
   WaterTest,
   WaterType,
   AccessToken,
@@ -32,6 +31,7 @@ import { AquariumActivityPanel } from '../components/AquariumActivityPanel.js';
 import { AquariumSharePanel } from '../components/AquariumSharePanel.js';
 import { ActorLabel } from '../components/ActorLabel.js';
 import { AquariumInfoPanel } from '../components/AquariumInfoPanel.js';
+import { TpaAgendaPanel } from '../components/TpaAgendaPanel.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
 import { EntityThumbnail } from '../components/EntityThumbnail.js';
 import { Badge } from '../components/ui/badge.js';
@@ -43,7 +43,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs.js';
 import { defaultDatetimeLocal, parseDatetimeLocal } from '../lib/datetimeLocal.js';
 import { idealRangeLabel } from '../lib/parameterRange.js';
-import { litersFromTpaPercent, tpaPercentOfAquarium } from '../lib/tpaVolume.js';
 
 type WaterStatusSnapshot = {
   summary: 'ok' | 'warning' | 'unknown';
@@ -190,13 +189,6 @@ export function AquariumDetailPage() {
     enabled: Boolean(token && aquariumId && trendParam),
   });
 
-  const changesQ = useQuery({
-    queryKey: ['aquarium', id, 'changes'],
-    queryFn: () =>
-      apiFetch<Paginated<WaterChange>>(`/aquariums/${id}/water-changes?page=1&perPage=50`, { token }),
-    enabled: Boolean(token && aquariumId),
-  });
-
   const equipQ = useQuery({
     queryKey: ['aquarium', id, 'equips'],
     queryFn: () =>
@@ -271,7 +263,7 @@ export function AquariumDetailPage() {
           <TabsTrigger value="overview">Visão geral</TabsTrigger>
           <TabsTrigger value="animals">Animais</TabsTrigger>
           <TabsTrigger value="tests">Testes</TabsTrigger>
-          <TabsTrigger value="changes">TPAs</TabsTrigger>
+          <TabsTrigger value="changes">Agenda TPA</TabsTrigger>
           <TabsTrigger value="equip">Equipamentos</TabsTrigger>
           <TabsTrigger value="dosing">Dosagens</TabsTrigger>
           <TabsTrigger value="activity">Histórico</TabsTrigger>
@@ -556,54 +548,12 @@ export function AquariumDetailPage() {
         </TabsContent>
 
         <TabsContent value="changes">
-          <Card>
-            <CardHeader>
-              <CardTitle>Trocas parciais (TPAs)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {canEdit ? <TpaQuickForm aquariumId={id} aquariumVolumeLiters={aq?.volumeLiters} token={token} /> : null}
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Volume (L)</TableHead>
-                    <TableHead>% do aquário</TableHead>
-                    <TableHead>Declorador?</TableHead>
-                    <TableHead className="w-[1%] whitespace-nowrap text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(changesQ.data?.items ?? []).map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell>{new Date(c.changedAt).toLocaleString('pt-BR')}</TableCell>
-                      <TableCell>{c.volumeLiters}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {c.percentVolume != null ? (
-                          <span title={`${c.volumeLiters} L ÷ volume do aquário`}>
-                            {c.percentVolume.toFixed(1)}%
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </TableCell>
-                      <TableCell>{c.usedDechlorinator ? 'Sim' : 'Não'}</TableCell>
-                      <TableCell className="text-right">
-                        {canEdit ? (
-                        <RowActions>
-                          <DeleteIconButton
-                            confirmMessage={`Excluir a TPA de ${new Date(c.changedAt).toLocaleString('pt-BR')}?\n\nEsta ação não pode ser desfeita.`}
-                            deleteFn={() => apiFetch<void>(`/water-changes/${c.id}`, { method: 'DELETE', token })}
-                            onSuccess={() => qc.invalidateQueries({ queryKey: ['aquarium', id, 'changes'] })}
-                          />
-                        </RowActions>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <TpaAgendaPanel
+            aquariumId={id}
+            aquariumVolumeLiters={aq?.volumeLiters}
+            token={token}
+            canEdit={canEdit}
+          />
         </TabsContent>
 
         <TabsContent value="equip">
@@ -879,182 +829,6 @@ function AnimalQuickForm({ aquariumId, token }: { aquariumId: string; token: Acc
   );
 }
 
-type TpaInputMode = 'liters' | 'percent';
-
-function TpaQuickForm({
-  aquariumId,
-  aquariumVolumeLiters,
-  token,
-}: {
-  aquariumId: string;
-  aquariumVolumeLiters?: number;
-  token: AccessToken | null;
-}) {
-  const qc = useQueryClient();
-  const [changedAtLocal, setChangedAtLocal] = useState(defaultDatetimeLocal);
-  const [inputMode, setInputMode] = useState<TpaInputMode>('liters');
-  const [amountDraft, setAmountDraft] = useState('');
-
-  const volAquario = aquariumVolumeLiters ?? 0;
-  const amountNum = amountDraft.trim() === '' ? NaN : Number(amountDraft);
-  const previewLiters =
-    inputMode === 'liters'
-      ? amountNum
-      : litersFromTpaPercent(amountNum, volAquario) ?? NaN;
-  const previewPercent =
-    inputMode === 'percent'
-      ? amountNum
-      : tpaPercentOfAquarium(amountNum, volAquario);
-
-  const m = useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      apiFetch<WaterChange>(`/aquariums/${aquariumId}/water-changes`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        token,
-      }),
-    onSuccess: async () => {
-      setChangedAtLocal(defaultDatetimeLocal());
-      setAmountDraft('');
-      await qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'changes'] });
-    },
-  });
-
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const changedAt = parseDatetimeLocal(changedAtLocal);
-    if (!changedAt) {
-      alert('Data da TPA inválida.');
-      return;
-    }
-    if (!Number.isFinite(volAquario) || volAquario <= 0) {
-      alert('Cadastre o volume do aquário (em litros) para registrar TPAs.');
-      return;
-    }
-
-    let volumeLiters: number;
-    if (inputMode === 'liters') {
-      volumeLiters = Number(fd.get('tpaAmount'));
-    } else {
-      const pct = Number(fd.get('tpaAmount'));
-      const liters = litersFromTpaPercent(pct, volAquario);
-      if (liters == null) {
-        alert('Informe um percentual válido.');
-        return;
-      }
-      volumeLiters = liters;
-    }
-
-    if (!Number.isFinite(volumeLiters) || volumeLiters <= 0) {
-      alert('Informe um volume válido.');
-      return;
-    }
-
-    m.mutate({
-      changedAt: changedAt.toISOString(),
-      volumeLiters,
-      usedDechlorinator: fd.get('usedDechlorinator') === 'on',
-    });
-  }
-
-  return (
-    <form className="mb-6 space-y-4 rounded-lg border border-border bg-muted/40 p-4" onSubmit={onSubmit}>
-      <div className="space-y-2">
-        <Label htmlFor="tpaChangedAt">Quando a TPA foi feita</Label>
-        <Input
-          id="tpaChangedAt"
-          type="datetime-local"
-          required
-          value={changedAtLocal}
-          onChange={(e) => setChangedAtLocal(e.target.value)}
-          className="max-w-xs"
-        />
-        <p className="text-xs text-muted-foreground">O histórico usa esta data, não o dia em que você registra aqui.</p>
-      </div>
-
-      {volAquario > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Volume do aquário: <strong>{volAquario} L</strong>. O % na tabela é sempre{' '}
-          <strong>litros trocados ÷ volume total</strong> (ex.: 10 L em 55 L = 18,2%, não 10%).
-        </p>
-      ) : (
-        <p className="text-xs text-amber-800">Defina o volume do aquário nas informações para calcular o % da TPA.</p>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
-            inputMode === 'liters' ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground'
-          }`}
-          onClick={() => {
-            setInputMode('liters');
-            setAmountDraft('');
-          }}
-        >
-          Informar em litros
-        </button>
-        <button
-          type="button"
-          className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
-            inputMode === 'percent' ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground'
-          }`}
-          onClick={() => {
-            setInputMode('percent');
-            setAmountDraft('');
-          }}
-        >
-          Informar em % do aquário
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="tpaAmount">
-            {inputMode === 'liters' ? 'Volume trocado (L)' : '% do volume do aquário'}
-          </Label>
-          <Input
-            id="tpaAmount"
-            name="tpaAmount"
-            type="number"
-            min={inputMode === 'percent' ? 0.1 : 0.01}
-            max={inputMode === 'percent' ? 100 : undefined}
-            step={inputMode === 'percent' ? 0.1 : 0.01}
-            required
-            className="w-40"
-            value={amountDraft}
-            onChange={(e) => setAmountDraft(e.target.value)}
-          />
-        </div>
-        <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
-          <input name="usedDechlorinator" type="checkbox" className="h-4 w-4 rounded border-border" /> declorador
-        </label>
-        <Button type="submit" size="sm" disabled={m.isPending || volAquario <= 0}>
-          Registrar TPA
-        </Button>
-      </div>
-
-      {Number.isFinite(previewLiters) && previewLiters > 0 && Number.isFinite(previewPercent) ? (
-        <p className="text-sm text-muted-foreground">
-          {inputMode === 'liters' ? (
-            <>
-              <strong>{previewLiters} L</strong> em um aquário de <strong>{volAquario} L</strong> ≈{' '}
-              <strong>{previewPercent.toFixed(1)}%</strong> do volume.
-            </>
-          ) : (
-            <>
-              <strong>{amountNum}%</strong> de <strong>{volAquario} L</strong> ≈ <strong>{previewLiters.toFixed(1)} L</strong>{' '}
-              trocados.
-            </>
-          )}
-        </p>
-      ) : null}
-
-      {m.isError ? <p className="text-sm text-red-600">{(m.error as Error).message}</p> : null}
-    </form>
-  );
-}
 
 function EquipmentSection({
   aquariumId,
