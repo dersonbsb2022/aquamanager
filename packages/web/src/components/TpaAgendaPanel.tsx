@@ -43,6 +43,7 @@ export function TpaAgendaPanel({
       qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'tpa-schedules'] }),
       qc.invalidateQueries({ queryKey: ['aquarium', aquariumId, 'changes'] }),
       qc.invalidateQueries({ queryKey: ['alerts'] }),
+      qc.invalidateQueries({ queryKey: ['tpa-schedules'] }),
     ]);
   }
 

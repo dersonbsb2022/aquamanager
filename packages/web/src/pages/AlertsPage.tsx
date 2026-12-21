@@ -33,6 +33,7 @@ export function AlertsPage() {
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['alerts'] });
+      await qc.invalidateQueries({ queryKey: ['tpa-schedules'] });
     },
   });
 

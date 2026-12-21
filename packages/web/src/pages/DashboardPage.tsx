@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../hooks/useAuth.js';
 import { apiFetch } from '../services/api.js';
-import type { AquariumListItem, Paginated } from '../types/api.js';
+import type { AquariumListItem, Paginated, TpaUpcomingItem, TpaUpcomingResponse } from '../types/api.js';
 import { AquariumEditDialog } from '../components/AquariumEditDialog.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
+import { TpaDashboardPanel } from '../components/TpaDashboardPanel.js';
 import { RowIconButton } from '../components/row-actions.js';
 import { canEditAquarium, isAquariumOwner } from '../lib/aquariumAccess.js';
+import { formatYmdBr } from '../lib/tpaSchedule.js';
 import { Badge } from '../components/ui/badge.js';
 import { Button } from '../components/ui/button.js';
 import { Card, CardContent, CardHeader } from '../components/ui/card.js';
@@ -45,6 +47,22 @@ export function DashboardPage() {
   });
 
   const items = useMemo(() => q.data?.items ?? [], [q.data?.items]);
+  const tpaQ = useQuery({
+    queryKey: ['tpa-schedules'],
+    queryFn: () => apiFetch<TpaUpcomingResponse>('/tpa-schedules', { token }),
+    enabled: Boolean(token),
+    refetchInterval: 60_000,
+  });
+  const tpaItems = tpaQ.data?.items ?? [];
+  const nextTpaByAquarium = useMemo(() => {
+    const map = new Map<string, TpaUpcomingItem[]>();
+    for (const item of tpaItems) {
+      const list = map.get(item.aquariumId) ?? [];
+      list.push(item);
+      map.set(item.aquariumId, list);
+    }
+    return map;
+  }, [tpaItems]);
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
@@ -60,6 +78,13 @@ export function DashboardPage() {
         </Link>
       </div>
 
+      <TpaDashboardPanel
+        items={tpaItems}
+        isLoading={tpaQ.isLoading}
+        isError={tpaQ.isError}
+        token={token}
+      />
+
       {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : null}
       {q.isError ? <p className="text-sm text-red-600">Falha ao carregar lista</p> : null}
 
@@ -67,6 +92,8 @@ export function DashboardPage() {
         {items.map((a) => {
           const s = a.waterStatus ?? a.lastWaterTest?.summary ?? 'unknown';
           const b = summaryBadge(s, a.lastWaterTest?.outOfRangeCount);
+          const aquariumTpas = nextTpaByAquarium.get(a.id) ?? [];
+          const nextTpa = aquariumTpas[0];
           return (
             <Card key={a.id} className="h-full hover:border-primary/40 hover:shadow-md transition-shadow">
               <CardHeader className="space-y-0">
@@ -102,6 +129,17 @@ export function DashboardPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground">Situação da água</span>
                     {a.lastWaterTest ? <Badge variant={b.variant}>{b.label}</Badge> : <Badge>Nenhum teste</Badge>}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Próxima TPA</span>
+                    {nextTpa ? (
+                      <span className="text-right text-foreground">
+                        {formatYmdBr(nextTpa.nextDueOn)} · {nextTpa.volumeLiters} L
+                        {aquariumTpas.length > 1 ? ` · ${aquariumTpas.length} agendas` : ''}
+                      </span>
+                    ) : (
+                      <span>Sem agenda</span>
+                    )}
                   </div>
                   {a.lastWaterTest ? (
                     <>
