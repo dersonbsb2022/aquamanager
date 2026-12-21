@@ -64,7 +64,6 @@ import {
   deleteTpaSchedule,
   listTpaAlerts,
   listTpaSchedules,
-  listUpcomingTpaSchedules,
   skipTpaSchedule,
   updateTpaSchedule,
 } from './modules/tpa-schedule/tpa-schedule.service.js';
@@ -141,12 +140,6 @@ async function authedRoutesPlugin(instance: FastifyInstance): Promise<void> {
     instance.get('/alerts', async (req, reply) => {
       const userId = req.userId!;
       const result = await listTpaAlerts(instance.prisma, userId);
-      return sendOk(reply, result);
-    });
-
-    instance.get('/tpa-schedules', async (req, reply) => {
-      const userId = req.userId!;
-      const result = await listUpcomingTpaSchedules(instance.prisma, userId);
       return sendOk(reply, result);
     });
 

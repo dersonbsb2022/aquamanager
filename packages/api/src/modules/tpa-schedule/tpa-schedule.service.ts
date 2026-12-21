@@ -74,61 +74,6 @@ export async function listTpaSchedules(prisma: PrismaClient, userId: string, aqu
   return { items: items.map(serializeSchedule) };
 }
 
-export type TpaUpcomingItem = {
-  id: string;
-  aquariumId: string;
-  aquariumName: string;
-  volumeLiters: number;
-  percentVolume: number | null;
-  recurrence: TpaRecurrence;
-  intervalDays: number | null;
-  nextDueOn: string;
-  alertKind: TpaAlertKind | null;
-  canEdit: boolean;
-};
-
-export async function listUpcomingTpaSchedules(prisma: PrismaClient, userId: string) {
-  const today = todayYmdSaoPaulo();
-  const schedules = await prisma.tpaSchedule.findMany({
-    where: {
-      active: true,
-      aquarium: {
-        isActive: true,
-        ...aquariumViewableWhere(userId),
-      },
-    },
-    include: {
-      aquarium: {
-        select: {
-          id: true,
-          name: true,
-          userId: true,
-          shares: { where: { userId }, select: { role: true }, take: 1 },
-        },
-      },
-    },
-    orderBy: [{ nextDueOn: 'asc' }, { aquarium: { name: 'asc' } }],
-  });
-
-  const items: TpaUpcomingItem[] = schedules.map((schedule) => {
-    const nextDueOn = ymdFromDbDate(schedule.nextDueOn);
-    return {
-      id: schedule.id,
-      aquariumId: schedule.aquarium.id,
-      aquariumName: schedule.aquarium.name,
-      volumeLiters: schedule.volumeLiters,
-      percentVolume: schedule.percentVolume,
-      recurrence: schedule.recurrence,
-      intervalDays: schedule.intervalDays,
-      nextDueOn,
-      alertKind: classifyTpaAlert(nextDueOn, today),
-      canEdit: schedule.aquarium.userId === userId || schedule.aquarium.shares[0]?.role === 'EDIT',
-    };
-  });
-
-  return { today, items };
-}
-
 export async function createTpaSchedule(
   prisma: PrismaClient,
   userId: string,

@@ -32,6 +32,7 @@ import { AquariumSharePanel } from '../components/AquariumSharePanel.js';
 import { ActorLabel } from '../components/ActorLabel.js';
 import { AquariumInfoPanel } from '../components/AquariumInfoPanel.js';
 import { TpaAgendaPanel } from '../components/TpaAgendaPanel.js';
+import { TpaUpcomingCard } from '../components/TpaUpcomingCard.js';
 import { AquariumPhoto } from '../components/AquariumPhoto.js';
 import { EntityThumbnail } from '../components/EntityThumbnail.js';
 import { Badge } from '../components/ui/badge.js';
@@ -271,6 +272,9 @@ export function AquariumDetailPage() {
         </TabsList>
 
         <TabsContent value="overview">
+          <div className="mb-4">
+            <TpaUpcomingCard aquariumId={id} token={token} />
+          </div>
           <div className="grid min-w-0 max-w-full gap-4 md:grid-cols-2">
             {aq ? <AquariumInfoPanel aquarium={aq} token={token} canEdit={canEdit} /> : null}
 

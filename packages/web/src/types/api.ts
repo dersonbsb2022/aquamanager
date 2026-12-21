@@ -167,24 +167,6 @@ export type TpaAlertsResponse = {
   counts: { dayBefore: number; today: number; overdue: number; total: number };
 };
 
-export type TpaUpcomingItem = {
-  id: string;
-  aquariumId: string;
-  aquariumName: string;
-  volumeLiters: number;
-  percentVolume: number | null;
-  recurrence: TpaRecurrence;
-  intervalDays: number | null;
-  nextDueOn: string;
-  alertKind: TpaAlertKind | null;
-  canEdit: boolean;
-};
-
-export type TpaUpcomingResponse = {
-  today: string;
-  items: TpaUpcomingItem[];
-};
-
 export type Equipment = {
   id: string;
   type: string;
